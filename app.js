@@ -360,7 +360,7 @@ function calcular(origen = 'tfg-directa') {
   const gfrClamped = Math.min(gfr, 120); // clamp for gauge
   registrarCalculo(origen);
 
-  animateNeedle(lastGfr, gfrClamped, 800);
+  animateNeedle(needlePos, gfrClamped, NEEDLE_MS);
   lastGfr = gfrClamped;
   updateResultPanel(gfr);
   highlightStageCard(gfr);
@@ -385,22 +385,28 @@ function registrarCalculo(origen) {
 }
 
 // ── Animar la aguja ───────────────────────────────────────────
-let lastGfr = null;
+let lastGfr = null;     // valor final (el que se calculó)
 let animFrame = null;
+let needlePos = null;   // dónde está dibujada la aguja en este momento (null = todavía no hay aguja)
+let animTarget = null;  // hacia dónde va la animación en curso
+const NEEDLE_MS = 1200; // duración del recorrido de la aguja
 
 function animateNeedle(from, to, duration) {
+  if (animFrame && to === animTarget) return; // ya va hacia ese valor: no reiniciar
   if (animFrame) cancelAnimationFrame(animFrame);
+  animTarget = to;
   const start    = performance.now();
-  const fromVal  = from ?? to; // si no hay valor previo, empieza desde el mismo punto
+  const fromVal  = from ?? 0; // la primera vez la aguja sale desde 0
 
   function step(now) {
     const elapsed = now - start;
     const t = Math.min(elapsed / duration, 1);
     // Ease in-out cubic
     const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-    const current = fromVal + (to - fromVal) * ease;
+    const current = t < 1 ? fromVal + (to - fromVal) * ease : to; // al final, el valor exacto
+    needlePos = current;
     drawSpeedometer(current);
-    if (t < 1) animFrame = requestAnimationFrame(step);
+    animFrame = t < 1 ? requestAnimationFrame(step) : null;
   }
   animFrame = requestAnimationFrame(step);
 }
@@ -455,7 +461,7 @@ document.getElementById('gfr-input').addEventListener('input', () => {
   if (raw !== '' && !isNaN(parseFloat(raw))) {
     const gfr = Math.max(0, Math.min(200, parseFloat(raw)));
     const gfrClamped = Math.min(gfr, 120);
-    drawSpeedometer(gfrClamped);
+    animateNeedle(needlePos, gfrClamped, NEEDLE_MS);
     updateResultPanel(gfr);
     highlightStageCard(gfr);
     lastGfr = gfrClamped;
@@ -1047,7 +1053,8 @@ function vrRepintar() {
   aplicarIdiomaDatos();
   buildStagesGrid();
   buildRiskTable();
-  if (animFrame) cancelAnimationFrame(animFrame);
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+  needlePos = lastGfr;
   drawSpeedometer(lastGfr);
   const raw = document.getElementById('gfr-input').value.trim();
   if (raw !== '' && !isNaN(parseFloat(raw)) &&
